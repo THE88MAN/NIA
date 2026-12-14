@@ -11,7 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
+import { useLocalSearchParams, useRouter, Stack, type Href } from 'expo-router';
 import { MediaThumb } from '@/components/MediaThumb';
 import { Ionicons } from '@expo/vector-icons';
 import { FollowButton } from '@/components/FollowButton';
@@ -94,6 +94,11 @@ export default function PublicProfileScreen() {
   const isOwn = !!user && !!profile && (user.id === profile.id || user.username === profile.username);
   const following = profile ? followingIds.has(profile.id) : false;
   const isBlocked = profile ? blockedIds.has(profile.id) : false;
+
+  const openConnections = (kind: 'followers' | 'following') => {
+    if (!profile) return;
+    router.push({ pathname: '/connections/[userId]', params: { userId: profile.id, kind, username: profile.username } } as Href);
+  };
 
   const onBlock = () => {
     if (!profile || isOwn) return;
@@ -201,8 +206,8 @@ export default function PublicProfileScreen() {
               {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
               <View style={styles.stats}>
                 <Stat label="Publications" value={String(grid.length)} />
-                <Stat label="Abonnés" value={formatCount(profile.followerCount)} />
-                <Stat label="Abonnements" value={formatCount(profile.followingCount)} />
+                <Stat label={t('profile.followers')} value={formatCount(profile.followerCount)} onPress={() => openConnections('followers')} />
+                <Stat label={t('profile.following')} value={formatCount(profile.followingCount)} onPress={() => openConnections('following')} />
               </View>
               {isOwn ? (
                 <Pressable
@@ -271,12 +276,12 @@ export default function PublicProfileScreen() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
   return (
-    <View style={styles.stat}>
+    <Pressable style={styles.stat} onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={`${label} : ${value}`}>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -344,7 +349,7 @@ const styles = StyleSheet.create({
     gap: 28,
     marginTop: Spacing.lg,
   },
-  stat: { alignItems: 'center' },
+  stat: { alignItems: 'center', minHeight: 44 },
   statValue: {
     color: Colors.sable,
     fontFamily: Fonts.bold,
