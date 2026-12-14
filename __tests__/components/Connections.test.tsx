@@ -46,6 +46,8 @@ beforeEach(() => {
 });
 afterEach(() => { if (renderer) act(() => renderer.unmount()); });
 
+// The first native list render also transforms React Native's lazy modules
+// on a cold CI worker. Keep a bounded allowance for that one initial render.
 it('opens an actual follower profile when its row is pressed', async () => {
   await render();
   expect(fetchAccounts).toHaveBeenCalledWith('owner', 'followers', 0);
@@ -55,7 +57,7 @@ it('opens an actual follower profile when its row is pressed', async () => {
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/user/[username]', params: { username: 'awa' } });
   act(() => button('Retour').props.onPress());
   expect(mockBack).toHaveBeenCalled();
-});
+}, 15_000);
 
 it('loads subscriptions for the following counter', async () => {
   mockParams.kind = 'following';
