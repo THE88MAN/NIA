@@ -93,6 +93,7 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="create" options={{ headerShown: false }} />
         <Stack.Screen name="user/[username]" options={{ headerShown: false }} />
+        <Stack.Screen name="connections/[userId]" options={{ headerShown: false }} />
         <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
         <Stack.Screen name="appearance" options={{ headerShown: false }} />
         <Stack.Screen name="blocked" options={{ headerShown: false }} />

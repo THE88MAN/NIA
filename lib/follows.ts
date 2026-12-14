@@ -3,6 +3,52 @@
  */
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 
+export type FollowListKind = 'followers' | 'following';
+export type FollowAccount = {
+  id: string;
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+};
+
+export const FOLLOW_LIST_PAGE_SIZE = 50;
+
+/** Read public profile fields only, through the caller's existing RLS session. */
+export async function fetchFollowAccounts(
+  userId: string,
+  kind: FollowListKind,
+  offset = 0,
+): Promise<{ accounts: FollowAccount[]; hasMore: boolean }> {
+  if (!userId || userId.startsWith('mock_')) return { accounts: [], hasMore: false };
+  const sb = getSupabase();
+  if (!sb || !isSupabaseConfigured) throw new Error('Follow service unavailable');
+
+  const ownerColumn = kind === 'followers' ? 'following_id' : 'follower_id';
+  const accountColumn = kind === 'followers' ? 'follower_id' : 'following_id';
+  const start = Math.max(0, Math.floor(offset));
+  const { data, error } = await sb
+    .from('follows')
+    .select(`profile:profiles!follows_${accountColumn}_fkey!inner(id, username, display_name, avatar_url)`)
+    .eq(ownerColumn, userId)
+    .order('created_at', { ascending: false })
+    .order(accountColumn, { ascending: true })
+    .range(start, start + FOLLOW_LIST_PAGE_SIZE - 1);
+
+  if (error) throw error;
+  const rows = (data || []) as unknown as {
+    profile: { id: string; username: string | null; display_name: string | null; avatar_url: string | null } | null;
+  }[];
+  return {
+    accounts: rows.flatMap(({ profile }) => profile ? [{
+      id: profile.id,
+      username: profile.username,
+      displayName: profile.display_name,
+      avatarUrl: profile.avatar_url,
+    }] : []),
+    hasMore: rows.length === FOLLOW_LIST_PAGE_SIZE,
+  };
+}
+
 export async function isFollowing(
   followerId: string,
   followingId: string,

@@ -27,7 +27,7 @@ import { useFeed } from '@/context/FeedContext';
 import { useI18n } from '@/context/I18nContext';
 import { Fonts, Radii, Spacing } from '@/constants/theme';
 import { useColors } from '@/context/ThemeContext';
-import { useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import {
   countFollowers,
   countFollowing,
@@ -64,8 +64,8 @@ export default function ProfileScreen() {
   const cols = 3;
   const size = (width - gap * (cols - 1)) / cols;
 
-  const [followerCount, setFollowerCount] = useState(0);
-  const [followingCount, setFollowingCount] = useState(0);
+  const [followerCount, setFollowerCount] = useState<number | null>(null);
+  const [followingCount, setFollowingCount] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<ProfileTab>('publications');
   const [published, setPublished] = useState<VideoItem[]>([]);
   const [archived, setArchived] = useState<VideoItem[]>([]);
@@ -91,6 +91,30 @@ export default function ProfileScreen() {
   /** Brouillons locaux (S6) : visibles seulement par soi, sur ce téléphone. */
   const draftCount = useDraftCount();
 
+  // Counts must refresh on return from another profile. A failed video/save
+  // request must not keep both counters at a misleading zero.
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setFollowerCount(null);
+    setFollowingCount(null);
+    if (!user?.id) {
+      setFollowerCount(0);
+      setFollowingCount(0);
+    } else {
+      void Promise.allSettled([countFollowers(user.id), countFollowing(user.id)]).then(([followers, following]) => {
+        if (!active) return;
+        setFollowerCount(followers.status === 'fulfilled' ? followers.value : null);
+        setFollowingCount(following.status === 'fulfilled' ? following.value : null);
+      });
+    }
+    return () => { active = false; };
+  }, [user?.id]));
+
+  const openConnections = (kind: 'followers' | 'following') => {
+    if (!user) return;
+    router.push({ pathname: '/connections/[userId]', params: { userId: user.id, kind, username: user.username } } as Href);
+  };
+
   const myFeedVideos = useMemo(
     () =>
       videos.filter(
@@ -114,16 +138,11 @@ export default function ProfileScreen() {
       return;
     }
     try {
-      const [f1, f2, remote, savedRemote, seriesRemote] = await Promise.all([
-        countFollowers(user.id),
-        countFollowing(user.id),
+      const [remote, savedRemote, seriesRemote] = await Promise.all([
         fetchVideosByUserId(user.id, { includeArchived: true }),
         fetchSavedVideos(user.id),
         listSeriesByUser(user.id),
       ]);
-      setFollowerCount(f1);
-      setFollowingCount(f2);
-
       const own =
         remote.length > 0
           ? remote
@@ -609,8 +628,8 @@ export default function ProfileScreen() {
       {user && isSuspended(suspendedUntil) ? <ModerationBanner kind="suspended" /> : null}
       <View style={styles.stats}>
         <Stat label={t('profile.posts')} value={String(published.length)} />
-        <Stat label={t('profile.followers')} value={formatCount(followerCount)} />
-        <Stat label={t('profile.following')} value={formatCount(followingCount)} />
+        <Stat label={t('profile.followers')} value={followerCount === null ? '—' : formatCount(followerCount)} onPress={user ? () => openConnections('followers') : undefined} />
+        <Stat label={t('profile.following')} value={followingCount === null ? '—' : formatCount(followingCount)} onPress={user ? () => openConnections('following') : undefined} />
       </View>
       <ScrollView
         horizontal
@@ -1035,10 +1054,10 @@ function Chip({
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
   const colors = useColors();
   return (
-    <View style={{ flex: 1, alignItems: 'center' }}>
+    <Pressable style={{ flex: 1, alignItems: 'center', minHeight: 44 }} onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={`${label} : ${value}`}>
       <Text
         style={{
           color: colors.sable,
@@ -1059,7 +1078,7 @@ function Stat({ label, value }: { label: string; value: string }) {
       >
         {label}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
