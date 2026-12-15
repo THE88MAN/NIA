@@ -102,7 +102,8 @@
         {
           "android": {
             "enableMinifyInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": true
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# MediaPipe (modules/nia-camera, tasks-vision 1.0.0) : le JNI natif retrouve ses classes Java\n# par leur nom et leurs constructeurs (ex. MediaPipeException(int, byte[])). Ni renommage,\n# ni suppression par R8. Les AAR MediaPipe n'embarquent aucune regle consommateur.\n-keep class com.google.mediapipe.** { *; }\n# Classes proto absentes de l'AAR, referencees seulement par le profilage et les modeles de graphe\n# de MediaPipe (jamais utilises par tasks-vision) : ignorer l'avertissement R8, rien d'autre.\n-dontwarn com.google.mediapipe.proto.CalculatorProfileProto$CalculatorProfile\n-dontwarn com.google.mediapipe.proto.GraphTemplateProto$CalculatorGraphTemplate\n# Tout le code natif (JNI) garde ses noms de methodes natives.\n-keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }\n# protobuf-javalite (utilise par MediaPipe) lit les champs generes par reflexion.\n-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }\n"
           }
         }
       ],

@@ -16,3 +16,13 @@ test('template changes fail explicitly instead of silently skipping R8 optimizat
   assert.throws(() => useOptimizedProguard('getDefaultProguardFile("proguard-android.txt")\n'.repeat(2)), /expected one/);
   assert.equal(useOptimizedProguard("getDefaultProguardFile( 'proguard-android.txt' )"), 'getDefaultProguardFile("proguard-android-optimize.txt")');
 });
+
+test('app.json keeps the MediaPipe JNI classes and native methods out of R8', () => {
+  const app = require('../app.json');
+  const plugin = app.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-build-properties');
+  const rules = plugin[1].android.extraProguardRules;
+  assert.ok(rules.includes('-keep class com.google.mediapipe.** { *; }'));
+  assert.ok(/-keepclasseswithmembernames[^\n]* class \* \{ native <methods>; \}/.test(rules));
+  assert.ok(rules.includes('extends com.google.protobuf.GeneratedMessageLite { <fields>; }'));
+  assert.equal(plugin[1].android.enableMinifyInReleaseBuilds, true);
+});
