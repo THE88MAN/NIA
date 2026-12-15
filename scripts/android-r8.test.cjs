@@ -24,5 +24,8 @@ test('app.json keeps the MediaPipe JNI classes and native methods out of R8', ()
   assert.ok(rules.includes('-keep class com.google.mediapipe.** { *; }'));
   assert.ok(/-keepclasseswithmembernames[^\n]* class \* \{ native <methods>; \}/.test(rules));
   assert.ok(rules.includes('extends com.google.protobuf.GeneratedMessageLite { <fields>; }'));
-  assert.equal(plugin[1].android.enableMinifyInReleaseBuilds, true);
+  // R8 désactivé le temps du diagnostic du plantage au lancement (builds 21/22).
+  // Les règles restent en place pour une future réactivation.
+  assert.equal(plugin[1].android.enableMinifyInReleaseBuilds, false);
+  assert.equal(plugin[1].android.enableShrinkResourcesInReleaseBuilds, false);
 });
