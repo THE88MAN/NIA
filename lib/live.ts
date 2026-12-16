@@ -19,6 +19,14 @@ export type LiveStreamStatus = 'scheduled' | 'live' | 'ended' | 'cancelled';
 
 export type LiveListSection = 'live' | 'scheduled' | 'popular';
 
+/** 024 : live vidéo (caméra + micro) ou salon vocal (micro seul). */
+export type LiveKind = 'video' | 'audio';
+
+/** Type d'un live lu via `*` ; 'video' si la colonne manque (avant 024). */
+export function liveKindOf(row: unknown): LiveKind {
+  return (row as { kind?: unknown } | null)?.kind === 'audio' ? 'audio' : 'video';
+}
+
 export type LiveStreamWithHost = LiveStreamRow & {
   profiles: Pick<ProfileRow, 'username' | 'avatar_url' | 'display_name'> | null;
 };
@@ -50,6 +58,8 @@ export type LiveStreamItem = {
   moderationState?: 'visible' | 'held' | 'removed';
   /** 020 : live 18+ (adultes ayant choisi de voir ces contenus). */
   isMature?: boolean;
+  /** 024 : 'audio' = salon vocal ; 'video' par défaut (et avant 024). */
+  kind: LiveKind;
 };
 
 export const LIVE_PROFILE_SELECT =
@@ -114,6 +124,7 @@ function mapLiveRow(row: LiveStreamWithHost): LiveStreamItem {
     hostAvatarUrl: row.profiles?.avatar_url || undefined,
     isMature: row.is_mature === true ? true : undefined,
     moderationState: liveModerationState(row),
+    kind: liveKindOf(row),
   };
 }
 
@@ -243,6 +254,8 @@ export type CreateLiveStreamInput = {
   /** 020 : envoyé seulement s'il est choisi (sans 020, un live ordinaire passe). */
   isMature?: boolean;
   scheduledAt: string;
+  /** 024 : salon vocal ; envoyé seulement pour 'audio' (sans 024, un live vidéo passe). */
+  kind?: LiveKind;
   thumbnailLocalUri?: string | null;
   thumbnailMimeType?: string | null;
   thumbnailFileName?: string | null;
@@ -329,6 +342,7 @@ export async function createScheduledStream(
     provider: null,
     provider_stream_id: null,
     ...(input.isMature ? { is_mature: true } : {}),
+    ...(input.kind === 'audio' ? { kind: 'audio' as const } : {}),
   };
 
   const { data: inserted, error: insErr } = await sb

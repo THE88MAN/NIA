@@ -329,6 +329,8 @@ export type Database = {
           /** 020 — 18+ ; mature_locked imposé par un modérateur. */
           is_mature?: boolean;
           mature_locked?: boolean;
+          /** 024 — video | audio (salon vocal). Absent avant 024. */
+          kind?: 'video' | 'audio';
         };
         Insert: {
           id?: string;
@@ -347,6 +349,7 @@ export type Database = {
           provider_stream_id?: string | null;
           created_at?: string;
           is_mature?: boolean;
+          kind?: 'video' | 'audio';
         };
         Update: {
           id?: string;
@@ -377,6 +380,49 @@ export type Database = {
       };
 
 
+
+      live_room_members: {
+        Row: {
+          id: string;
+          live_id: string;
+          user_id: string;
+          role: 'host' | 'speaker' | 'listener';
+          hand_raised_at: string | null;
+          approved_at: string | null;
+          muted_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          live_id: string;
+          user_id: string;
+          role?: 'host' | 'speaker' | 'listener';
+          hand_raised_at?: string | null;
+        };
+        Update: {
+          role?: 'host' | 'speaker' | 'listener';
+          hand_raised_at?: string | null;
+          approved_at?: string | null;
+          muted_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'live_room_members_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'live_room_members_live_id_fkey';
+            columns: ['live_id'];
+            isOneToOne: false;
+            referencedRelation: 'live_streams';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
 
       series: {
         Row: {
@@ -826,5 +872,6 @@ export type SoundRow = Database['public']['Tables']['sounds']['Row'];
 export type EventRow = Database['public']['Tables']['events']['Row'];
 export type EventAttendeeRow = Database['public']['Tables']['event_attendees']['Row'];
 export type LiveStreamRow = Database['public']['Tables']['live_streams']['Row'];
+export type LiveRoomMemberRow = Database['public']['Tables']['live_room_members']['Row'];
 export type SeriesRow = Database['public']['Tables']['series']['Row'];
 export type SeriesItemRow = Database['public']['Tables']['series_items']['Row'];

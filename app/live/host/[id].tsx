@@ -1,12 +1,14 @@
 /**
  * `/live/host/[id]` — « Passer en direct » un live programmé (L1, écran L2
  * façon Instagram). La diffusion est dans components/live/LiveHostStage(.native).tsx ;
- * le direct instantané passe par `/live/go`.
+ * le direct instantané passe par `/live/go`. Salon vocal (024, kind = 'audio') :
+ * components/live/LiveAudioRoom(.native).tsx.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { LiveAudioRoom } from '@/components/live/LiveAudioRoom';
 import { LiveHostStage } from '@/components/live/LiveHostStage';
 import { LiveCenterMessage } from '@/components/live/LiveStageParts';
 import { useAuth } from '@/context/AuthContext';
@@ -85,7 +87,10 @@ export default function LiveHostScreen() {
           onSecondary={close}
         />
       ) : null}
-      {state === 'ready' && live && user?.id ? (
+      {state === 'ready' && live && user?.id && live.kind === 'audio' ? (
+        <LiveAudioRoom live={live} userId={user.id} isHost onClose={close} onEnded={ended} />
+      ) : null}
+      {state === 'ready' && live && user?.id && live.kind !== 'audio' ? (
         <LiveHostStage
           live={live}
           userId={user.id}

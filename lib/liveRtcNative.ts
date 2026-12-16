@@ -51,6 +51,13 @@ export const HOST_ROOM_OPTIONS: RoomOptions = {
   publishDefaults: LIVE_VIDEO_PUBLISH,
 };
 
+/** Salon vocal (024) : audio seul, pas de vidéo à adapter. */
+export const AUDIO_ROOM_OPTIONS: RoomOptions = {
+  adaptiveStream: false,
+  dynacast: false,
+  audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+};
+
 export const VIEWER_ROOM_OPTIONS: RoomOptions = {
   // Le spectateur ne reçoit que la couche adaptée à la taille d'affichage.
   adaptiveStream: { pixelDensity: 'screen' },
@@ -68,6 +75,13 @@ export async function requestCameraAndMic(): Promise<boolean> {
     res[PermissionsAndroid.PERMISSIONS.CAMERA] === PermissionsAndroid.RESULTS.GRANTED &&
     res[PermissionsAndroid.PERMISSIONS.RECORD_AUDIO] === PermissionsAndroid.RESULTS.GRANTED
   );
+}
+
+/** Micro seul (salon vocal). Renvoie false s'il est refusé (Android). */
+export async function requestMic(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  const res = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+  return res === PermissionsAndroid.RESULTS.GRANTED;
 }
 
 /** Hôte : mode communication (annulation d'écho matérielle). */

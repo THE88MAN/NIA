@@ -1,5 +1,6 @@
 /**
  * Programmer un live — métadonnées seulement (status = scheduled).
+ * 024 : choix Vidéo / Salon vocal ; un salon vocal peut s'ouvrir tout de suite.
  * Aucun provider stream / URL de lecture.
  */
 import React, { useMemo, useState } from 'react';
@@ -31,7 +32,7 @@ import {
   type LiveVisibility,
 } from '@/constants/liveCategories';
 import { canMarkMature } from '@/lib/age';
-import { createScheduledStream, isSupabaseConfigured } from '@/lib/live';
+import { createScheduledStream, isSupabaseConfigured, type LiveKind } from '@/lib/live';
 import { checkTexts } from '@/lib/textFilter';
 
 type ThumbPick = {
@@ -95,6 +96,8 @@ export default function CreateLiveScreen() {
   // 020 : live 18+ (adultes déclarés uniquement ; le serveur revérifie).
   const [mature, setMature] = useState(false);
   const [thumb, setThumb] = useState<ThumbPick | null>(null);
+  // 024 : live vidéo ou salon vocal (micro seul).
+  const [kind, setKind] = useState<LiveKind>('video');
   const [busy, setBusy] = useState(false);
 
   const pickThumb = async () => {
@@ -124,7 +127,7 @@ export default function CreateLiveScreen() {
       );
     });
 
-  const publish = async () => {
+  const publish = async (openNow = false) => {
     if (!user?.id) {
       Alert.alert(t('live.loginRequiredTitle'), t('live.loginRequiredCreate'));
       return;
@@ -142,7 +145,7 @@ export default function CreateLiveScreen() {
       Alert.alert(t('common.error'), t('live.categoryRequired'));
       return;
     }
-    const scheduledAt = combineLocalIso(date, time);
+    const scheduledAt = openNow ? new Date().toISOString() : combineLocalIso(date, time);
     if (!scheduledAt) {
       Alert.alert(t('common.error'), t('live.dateRequired'));
       return;
@@ -164,11 +167,16 @@ export default function CreateLiveScreen() {
         visibility,
         isMature: mature && canMarkMature(ageStatus),
         scheduledAt,
+        kind,
         thumbnailLocalUri: thumb?.uri ?? null,
         thumbnailMimeType: thumb?.mimeType ?? null,
         thumbnailFileName: thumb?.fileName ?? null,
       });
       const held = created.moderationState === 'held';
+      if (openNow && !held) {
+        router.replace(`/live/host/${created.id}`);
+        return;
+      }
       Alert.alert(held ? t('textFilter.heldTitle') : t('live.publishSuccess'), held ? t('textFilter.heldLive') : t('live.publishSuccessBody'), [
         {
           text: 'OK',
@@ -349,6 +357,27 @@ export default function CreateLiveScreen() {
           </Pressable>
         </View>
 
+        <Text style={styles.label}>{t('audioRoom.kindLabel')}</Text>
+        <View style={styles.catRow}>
+          {(['video', 'audio'] as const).map((k) => {
+            const on = kind === k;
+            return (
+              <Pressable
+                key={k}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => setKind(k)}
+                style={[styles.catChip, on && styles.catChipOn]}
+              >
+                <Text style={[styles.catText, on && styles.catTextOn]}>
+                  {k === 'audio' ? t('audioRoom.kindAudio') : t('audioRoom.kindVideo')}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {kind === 'audio' ? <Text style={styles.hint}>{t('audioRoom.kindAudioHint')}</Text> : null}
+
         <Text style={styles.label}>{t('live.fieldTitle')}</Text>
         <TextInput
           style={styles.input}
@@ -457,12 +486,21 @@ export default function CreateLiveScreen() {
           })}
         </View>
 
+        {kind === 'audio' ? (
+          <Button
+            title={t('audioRoom.openNow')}
+            variant="gold"
+            loading={busy}
+            onPress={() => void publish(true)}
+            style={{ marginTop: Spacing.lg }}
+          />
+        ) : null}
         <Button
           title={t('live.publish')}
-          variant="gold"
+          variant={kind === 'audio' ? 'outline' : 'gold'}
           loading={busy}
           onPress={() => void publish()}
-          style={{ marginTop: Spacing.lg, marginBottom: Spacing.xl }}
+          style={{ marginTop: kind === 'audio' ? Spacing.sm : Spacing.lg, marginBottom: Spacing.xl }}
         />
       </ScrollView>
     </SafeAreaView>
