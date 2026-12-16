@@ -19,6 +19,17 @@
  * étant lue avec le JWT de l'appelant. Publisher refusé si le live est retenu
  * par la modération (403 live_held). Exclusions (live_bans) : L4.
  *
+ * Salons vocaux (migration 024, live_streams.kind = 'audio') :
+ *   - publisher d'un salon audio : micro seul (jamais la caméra) ;
+ *   - speaker : micro seul, uniquement si l'hôte l'a accepté dans
+ *     live_room_members (role 'speaker', approved_at non nul, muted_at nul),
+ *     ligne lue avec le JWT de l'appelant ; live « live » uniquement ;
+ *   - viewer : abonnement seul, inchangé.
+ * Action « sync_member » (hôte ou membre lui-même) : aligne les droits
+ * LiveKit d'un participant déjà connecté sur live_room_members (accepter,
+ * couper / rendre le micro, retirer de la scène ou du salon). Les droits
+ * viennent toujours de la base, jamais de la requête.
+ *
  * Journalisation : codes courts uniquement. Jamais de jeton, de JWT, d'e-mail.
  */
 
@@ -44,7 +55,10 @@ export const HOST_ROOM_SETTINGS = {
 /** Préfixe des rooms LiveKit ; le nom complet est dérivé de l'id du live. */
 export const ROOM_PREFIX = 'nia-live-';
 
-export type LiveTokenRole = 'publisher' | 'viewer';
+export type LiveTokenRole = 'publisher' | 'speaker' | 'viewer';
+
+/** Type de live (024) : absent = 'video' (lignes et projets antérieurs à 024). */
+export type LiveKind = 'video' | 'audio';
 
 export type LiveStatus = 'scheduled' | 'live' | 'ended' | 'cancelled';
 
@@ -56,7 +70,23 @@ export type LiveRowLite = {
   visibility?: string | null;
   /** 017 : visible | held | removed (absent = visible). */
   moderation_state?: string | null;
+  /** 024 : video | audio (absent = video). */
+  kind?: string | null;
 };
+
+/** Sous-ensemble de public.live_room_members (024), lu avec le JWT de l'appelant. */
+export type RoomMemberLite = {
+  live_id: string;
+  user_id: string;
+  role: string;
+  approved_at?: string | null;
+  muted_at?: string | null;
+};
+
+/** Normalise le type de live : tout ce qui n'est pas 'audio' est vidéo. */
+export function liveKind(live: Pick<LiveRowLite, 'kind'> | null | undefined): LiveKind {
+  return live?.kind === 'audio' ? 'audio' : 'video';
+}
 
 /** Sources publiables (chaînes du claim JWT LiveKit). */
 export type PublishSource = 'camera' | 'microphone';
@@ -74,6 +104,9 @@ export type LiveGrant = {
 
 export type TokenRequest = { liveId: string; role: LiveTokenRole };
 
+/** Requête « sync_member » : aligner les droits LiveKit d'un membre. */
+export type SyncRequest = { action: 'sync_member'; liveId: string; targetUserId: string };
+
 export type ErrorCode =
   | 'bad_request'
   | 'unauthorized'
@@ -82,6 +115,10 @@ export type ErrorCode =
   | 'live_not_active'
   | 'live_not_started'
   | 'live_held'
+  | 'not_audio_room'
+  | 'not_speaker'
+  | 'mic_muted'
+  | 'not_allowed'
   | 'not_configured'
   | 'db_error'
   | 'method_not_allowed';
@@ -130,9 +167,27 @@ export function parseTokenRequest(body: unknown): TokenRequest | Denied {
   if (!isUuid(liveId)) return deny(400, 'bad_request');
   let role: LiveTokenRole;
   if (roleRaw === 'publisher' || roleRaw === 'host') role = 'publisher';
+  else if (roleRaw === 'speaker') role = 'speaker';
   else if (roleRaw === 'viewer') role = 'viewer';
   else return deny(400, 'bad_request');
   return { liveId: liveId.toLowerCase(), role };
+}
+
+/**
+ * Valide `{ action: "sync_member", live_id, user_id }`. Renvoie null si le
+ * corps ne demande pas d'action (requête de jeton classique).
+ */
+export function parseSyncRequest(body: unknown): SyncRequest | Denied | null {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
+  const raw = body as Record<string, unknown>;
+  if (raw.action === undefined) return null;
+  if (raw.action !== 'sync_member') return deny(400, 'bad_request');
+  if (!isUuid(raw.live_id) || !isUuid(raw.user_id)) return deny(400, 'bad_request');
+  return {
+    action: 'sync_member',
+    liveId: raw.live_id.toLowerCase(),
+    targetUserId: raw.user_id.toLowerCase(),
+  };
 }
 
 export function isDenied(value: unknown): value is Denied {
@@ -154,7 +209,7 @@ export function bearerToken(header: string | null | undefined): string | null {
   return token;
 }
 
-export function buildGrant(role: LiveTokenRole, room: string): LiveGrant {
+export function buildGrant(role: LiveTokenRole, room: string, kind: LiveKind = 'video'): LiveGrant {
   if (role === 'publisher') {
     return {
       room,
@@ -163,7 +218,19 @@ export function buildGrant(role: LiveTokenRole, room: string): LiveGrant {
       canPublish: true,
       // Réservé aux événements de l'hôte (L3/L4 : chat, masquage).
       canPublishData: true,
-      canPublishSources: ['camera', 'microphone'],
+      // Salon vocal : micro seul, même pour l'hôte.
+      canPublishSources: kind === 'audio' ? ['microphone'] : ['camera', 'microphone'],
+      canUpdateOwnMetadata: false,
+    };
+  }
+  if (role === 'speaker') {
+    return {
+      room,
+      roomJoin: true,
+      canSubscribe: true,
+      canPublish: true,
+      canPublishData: false,
+      canPublishSources: ['microphone'],
       canUpdateOwnMetadata: false,
     };
   }
@@ -190,8 +257,10 @@ export function decideGrant(input: {
   role: LiveTokenRole;
   liveId: string;
   live: LiveRowLite | null;
+  /** Ligne live_room_members de l'appelant (rôle speaker uniquement). */
+  member?: RoomMemberLite | null;
 }): Granted | Denied {
-  const { userId, role, liveId, live } = input;
+  const { userId, role, liveId, live, member } = input;
   if (!isUuid(userId)) return deny(401, 'unauthorized');
   if (!isUuid(liveId)) return deny(400, 'bad_request');
   if (!live || typeof live.id !== 'string' || live.id.toLowerCase() !== liveId.toLowerCase()) {
@@ -212,6 +281,17 @@ export function decideGrant(input: {
   // (status 'live', posé par livekit-webhook).
   if (role === 'viewer' && live.status !== 'live') return deny(409, 'live_not_started');
 
+  const kind = liveKind(live);
+  if (role === 'speaker') {
+    // L'hôte se connecte toujours en publisher ; un intervenant ne parle
+    // que dans un salon vocal en direct, après l'accord de l'hôte.
+    if (isOwner) return deny(409, 'not_speaker');
+    if (kind !== 'audio') return deny(409, 'not_audio_room');
+    if (live.status !== 'live') return deny(409, 'live_not_started');
+    const speaker = speakerState(member, liveId, userId);
+    if (speaker !== 'ok') return deny(403, speaker);
+  }
+
   const room = roomNameForLive(liveId);
   return {
     ok: true,
@@ -219,7 +299,105 @@ export function decideGrant(input: {
     room,
     identity: userId.toLowerCase(),
     ttlSeconds: TOKEN_TTL_SECONDS,
-    grant: buildGrant(role, room),
+    grant: buildGrant(role, room, kind),
+  };
+}
+
+/** État « micro » d'un membre : accepté et non coupé, sinon la raison du refus. */
+export function speakerState(
+  member: RoomMemberLite | null | undefined,
+  liveId: string,
+  userId: string,
+): 'ok' | 'not_speaker' | 'mic_muted' {
+  if (
+    !member ||
+    typeof member.live_id !== 'string' ||
+    typeof member.user_id !== 'string' ||
+    member.live_id.toLowerCase() !== liveId.toLowerCase() ||
+    member.user_id.toLowerCase() !== userId.toLowerCase() ||
+    member.role !== 'speaker' ||
+    !member.approved_at
+  ) {
+    return 'not_speaker';
+  }
+  if (member.muted_at) return 'mic_muted';
+  return 'ok';
+}
+
+/** Droits LiveKit (UpdateParticipant) d'un participant déjà connecté. */
+export type ParticipantPermission = {
+  canSubscribe: true;
+  canPublish: boolean;
+  canPublishData: false;
+  canPublishSources: PublishSource[];
+  canUpdateMetadata: false;
+};
+
+export type SyncDecision =
+  | { ok: true; op: 'update'; room: string; identity: string; permission: ParticipantPermission }
+  | { ok: true; op: 'remove'; room: string; identity: string }
+  | { ok: true; op: 'noop'; room: string; identity: string };
+
+/**
+ * Décision « sync_member ».
+ *
+ * `live` et `member` sont lus AVEC LE JWT DE L'APPELANT. Seuls l'hôte (créateur
+ * du live) et le membre lui-même peuvent demander la synchronisation ; le
+ * résultat dépend uniquement de la ligne en base :
+ *   - speaker accepté, micro non coupé → micro autorisé ;
+ *   - auditeur, ou micro coupé → abonnement seul ;
+ *   - plus de ligne (retiré du salon) : l'hôte le déconnecte ; le membre
+ *     lui-même (il a quitté) → rien à faire.
+ * L'hôte lui-même n'est jamais modifié (`not_allowed`).
+ */
+export function decideMemberSync(input: {
+  userId: string;
+  request: SyncRequest;
+  live: LiveRowLite | null;
+  member: RoomMemberLite | null;
+}): SyncDecision | Denied {
+  const { userId, request, live, member } = input;
+  if (!isUuid(userId)) return deny(401, 'unauthorized');
+  if (!isUuid(request.liveId) || !isUuid(request.targetUserId)) return deny(400, 'bad_request');
+  if (!live || typeof live.id !== 'string' || live.id.toLowerCase() !== request.liveId) {
+    return deny(404, 'not_found');
+  }
+  const caller = userId.toLowerCase();
+  const owner = typeof live.user_id === 'string' ? live.user_id.toLowerCase() : '';
+  const target = request.targetUserId;
+  const callerIsHost = caller === owner;
+  if (!callerIsHost && caller !== target) return deny(403, 'not_allowed');
+  if (target === owner) return deny(403, 'not_allowed');
+  if (liveKind(live) !== 'audio') return deny(409, 'not_audio_room');
+
+  const room = roomNameForLive(request.liveId);
+  const memberOk =
+    !!member &&
+    typeof member.live_id === 'string' &&
+    typeof member.user_id === 'string' &&
+    member.live_id.toLowerCase() === request.liveId &&
+    member.user_id.toLowerCase() === target;
+  if (!memberOk) {
+    return callerIsHost
+      ? { ok: true, op: 'remove', room, identity: target }
+      : { ok: true, op: 'noop', room, identity: target };
+  }
+  const canSpeak =
+    live.status === 'live' &&
+    (live.moderation_state ?? 'visible') === 'visible' &&
+    speakerState(member, request.liveId, target) === 'ok';
+  return {
+    ok: true,
+    op: 'update',
+    room,
+    identity: target,
+    permission: {
+      canSubscribe: true,
+      canPublish: canSpeak,
+      canPublishData: false,
+      canPublishSources: canSpeak ? ['microphone'] : [],
+      canUpdateMetadata: false,
+    },
   };
 }
 

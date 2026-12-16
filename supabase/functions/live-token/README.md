@@ -12,7 +12,7 @@ que dans les secrets de fonction Supabase (jamais dans l'app, jamais dans
 (ce que fait `supabase.functions.invoke`, voir `lib/liveToken.ts`).
 
 ```json
-{ "live_id": "<uuid>", "role": "publisher" | "viewer" }
+{ "live_id": "<uuid>", "role": "publisher" | "speaker" | "viewer" }
 ```
 
 Réponse 200 :
@@ -29,6 +29,10 @@ Réponse 200 :
 | 403 | `live_held` | (L2) jeton publisher pour un live retenu par la modération |
 | 404 | `not_found` | live inexistant **ou invisible sous la RLS** (indiscernables exprès) |
 | 409 | `live_not_active` | live `ended` ou `cancelled` |
+| 403 | `not_speaker` | (024) jeton speaker sans accord de l'hôte dans `live_room_members` |
+| 403 | `mic_muted` | (024) jeton speaker alors que l'hôte a coupé le micro |
+| 403 | `not_allowed` | (024) `sync_member` demandé par un tiers, ou visant l'hôte |
+| 409 | `not_audio_room` | (024) speaker ou `sync_member` sur un live vidéo |
 | 409 | `live_not_started` | (L2) jeton viewer alors que le live n'est pas encore `live` |
 | 500 | `db_error` | erreur PostgREST |
 | 503 | `not_configured` | secrets LiveKit absents |
@@ -107,3 +111,24 @@ curl -i -X POST https://odlmbiaocdonlovjepxn.supabase.co/functions/v1/live-token
   -H 'Content-Type: application/json' -d '{"live_id":"00000000-0000-4000-8000-000000000000","role":"viewer"}'
 # → 401 (pas de JWT)
 ```
+
+### Salons vocaux (migration 024)
+
+- `live_streams.kind = 'audio'` : le **publisher** (hôte) n'a que le
+  **micro** (`canPublishSources: ['microphone']`), jamais la caméra.
+  Les lignes sans `kind` (avant 024) restent des lives vidéo : la ligne est
+  lue avec `select('*')`, la fonction fonctionne donc avant comme après 024.
+- **speaker** : salon audio `live`, appelant ≠ hôte, ligne
+  `live_room_members` de l'appelant (lue **avec son JWT**) en
+  `role = 'speaker'`, `approved_at` non nul et `muted_at` nul. Grant :
+  micro seul, pas de données, pas de caméra.
+- **viewer** : inchangé (abonnement seul), auditeurs compris.
+- **Action `sync_member`** : `{ "action": "sync_member", "live_id", "user_id" }`,
+  par l'hôte ou par le membre lui-même. Aligne les droits LiveKit du
+  participant connecté sur la base (`RoomService.updateParticipant`) :
+  intervenant accepté et non coupé → micro ; sinon abonnement seul ; plus de
+  ligne et appel de l'hôte → `removeParticipant`. Les droits viennent
+  **toujours** de `live_room_members`, jamais du corps de la requête.
+  Réponse : `200 { "ok": true, "op": "update" | "remove" | "noop" }`.
+- **Ordre de déploiement** : appliquer 024, puis redéployer `live-token`
+  (vérification JWT active), puis publier l'app des salons vocaux.
