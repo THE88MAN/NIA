@@ -13,6 +13,7 @@ import { LiveCenterMessage } from '@/components/live/LiveStageParts';
 import { useAuth } from '@/context/AuthContext';
 import { useI18n } from '@/context/I18nContext';
 import { useColors } from '@/context/ThemeContext';
+import { mediaPalette } from '@/constants/themes';
 import { isSupabaseConfigured } from '@/lib/live';
 
 export default function LiveGoScreen() {
@@ -38,7 +39,7 @@ export default function LiveGoScreen() {
   }, [router]);
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.noir }]}>
+    <View style={[styles.root, { backgroundColor: mediaPalette(colors).noir }]}>
       <StatusBar style="light" />
       {loading ? <LiveCenterMessage busy /> : null}
       {!loading && (!user?.id || !isSupabaseConfigured) ? (

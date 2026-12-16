@@ -13,6 +13,7 @@ export const THEME_STORAGE_KEY = '@nia/theme';
 
 export type ThemeId =
   | 'gallery'
+  | 'or'
   | 'original'
   | 'sable'
   | 'terre'
@@ -23,6 +24,7 @@ export type ThemeId =
 
 export const THEME_IDS: readonly ThemeId[] = [
   'gallery',
+  'or',
   'original',
   'sable',
   'terre',
@@ -163,8 +165,8 @@ export const ORIGINAL_COLORS: ThemeColors = {
   sable: '#F3E8D8',
   sableMuted: '#E8D9C4',
   textPrimary: '#F3E8D8',
-  textSecondary: 'rgba(245, 230, 211, 0.72)',
-  textMuted: 'rgba(245, 230, 211, 0.6)',
+  textSecondary: 'rgba(245, 230, 211, 0.8)',
+  textMuted: 'rgba(245, 230, 211, 0.7)',
   border: 'rgba(245, 230, 211, 0.18)',
   overlay: 'rgba(11, 11, 11, 0.55)',
   textDisabled: 'rgba(245, 230, 211, 0.44)',
@@ -190,8 +192,8 @@ export const SABLE_COLORS: ThemeColors = {
   sable: '#F7EBDD',
   sableMuted: '#EAD9C4',
   textPrimary: '#F7EBDD',
-  textSecondary: 'rgba(247, 235, 221, 0.75)',
-  textMuted: 'rgba(247, 235, 221, 0.6)',
+  textSecondary: 'rgba(247, 235, 221, 0.8)',
+  textMuted: 'rgba(247, 235, 221, 0.7)',
   border: 'rgba(247, 235, 221, 0.22)',
   overlay: 'rgba(18, 16, 14, 0.55)',
   textDisabled: 'rgba(247, 235, 221, 0.44)',
@@ -214,8 +216,8 @@ export const TERRE_COLORS: ThemeColors = {
   sable: '#E8D5C0',
   sableMuted: '#D4C0A8',
   textPrimary: '#E8D5C0',
-  textSecondary: 'rgba(232, 213, 192, 0.72)',
-  textMuted: 'rgba(232, 213, 192, 0.64)',
+  textSecondary: 'rgba(232, 213, 192, 0.8)',
+  textMuted: 'rgba(232, 213, 192, 0.7)',
   border: 'rgba(232, 213, 192, 0.18)',
   overlay: 'rgba(26, 16, 12, 0.6)',
   textDisabled: 'rgba(232, 213, 192, 0.48)',
@@ -238,8 +240,8 @@ export const BRONZE_COLORS: ThemeColors = {
   sable: '#F0E4D4',
   sableMuted: '#DCCDB8',
   textPrimary: '#F0E4D4',
-  textSecondary: 'rgba(240, 228, 212, 0.72)',
-  textMuted: 'rgba(240, 228, 212, 0.6)',
+  textSecondary: 'rgba(240, 228, 212, 0.8)',
+  textMuted: 'rgba(240, 228, 212, 0.7)',
   border: 'rgba(205, 127, 50, 0.28)',
   overlay: 'rgba(14, 12, 10, 0.55)',
   textDisabled: 'rgba(240, 228, 212, 0.44)',
@@ -262,8 +264,8 @@ export const NUIT_COLORS: ThemeColors = {
   sable: '#E8E4F0',
   sableMuted: '#C8C4D4',
   textPrimary: '#E8E4F0',
-  textSecondary: 'rgba(232, 228, 240, 0.72)',
-  textMuted: 'rgba(232, 228, 240, 0.6)',
+  textSecondary: 'rgba(232, 228, 240, 0.8)',
+  textMuted: 'rgba(232, 228, 240, 0.7)',
   border: 'rgba(232, 228, 240, 0.14)',
   overlay: 'rgba(5, 5, 8, 0.6)',
   textDisabled: 'rgba(232, 228, 240, 0.44)',
@@ -286,8 +288,8 @@ export const CLAIR_COLORS: ThemeColors = {
   sable: '#1A120C',
   sableMuted: '#3D2E22',
   textPrimary: '#1A120C',
-  textSecondary: 'rgba(26, 18, 12, 0.78)',
-  textMuted: 'rgba(26, 18, 12, 0.66)',
+  textSecondary: 'rgba(26, 18, 12, 0.82)',
+  textMuted: 'rgba(26, 18, 12, 0.72)',
   border: 'rgba(26, 18, 12, 0.16)',
   overlay: 'rgba(250, 246, 240, 0.7)',
   textDisabled: 'rgba(26, 18, 12, 0.5)',
@@ -322,10 +324,39 @@ export const GALLERY_COLORS: ThemeColors = {
   overlay: 'rgba(48,35,29,0.45)',
 };
 
+/**
+ * Or — papier ivoire chaud, encre brun profond et or bruni. L'or est assez
+ * sombre pour rester lisible en petit texte sur l'ivoire (AA, au moins 4,5:1).
+ */
+export const OR_COLORS: ThemeColors = {
+  ...CLAIR_COLORS,
+  noir: '#FAF4E6',
+  noirElevated: '#FFFBF2',
+  noirSoft: '#EFE3C8',
+  terre: '#8A5A2B',
+  terreLight: '#A8763F',
+  or: '#7D5A0A',
+  orSoft: '#946C12',
+  ocre: '#7D5A0A',
+  sable: '#2A1C0C',
+  sableMuted: '#47341C',
+  textPrimary: '#2A1C0C',
+  textSecondary: '#55401F',
+  textMuted: '#5E4823',
+  textDisabled: '#7E6845',
+  border: '#DCC9A3',
+  borderStrong: '#86704A',
+  danger: '#9A2E22',
+  onAccent: '#FFF8E8',
+  overlay: 'rgba(42, 28, 12, 0.45)',
+  isDark: false,
+};
+
 export type ResolvedThemeId = Exclude<ThemeId, 'auto'>;
 
 export const THEME_PALETTES: Record<ResolvedThemeId, ThemeColors> = {
   gallery: GALLERY_COLORS,
+  or: OR_COLORS,
   original: ORIGINAL_COLORS,
   sable: SABLE_COLORS,
   terre: TERRE_COLORS,
