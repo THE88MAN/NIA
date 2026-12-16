@@ -162,3 +162,19 @@ Jouée après 020 (même ordre que la prod ; 021 reste réservée).
 - `017`, `018`, `019`, `020` et `022_verify_after_apply.sql` relancés après
   023, puis 014, 016, 017, 018, 019 et 022 rejoués (`020_age_mature.test.sql`
   n'est pas rejoué : son contrôle G0 compare l'empreinte prise juste avant 020).
+
+## Suite : 024 (salons vocaux)
+
+- 024 appliquée **deux fois** (idempotence) après 023 ;
+- `024_live_audio_rooms.test.sql` : `live_streams.kind` (défaut `video`,
+  contrainte, non modifiable par l'app, fin par l'hôte inchangée), entrée
+  dans un salon (rôle forcé : `host` pour le créateur, `listener` pour
+  les autres ; pas de membre dans un live vidéo ni dans un salon terminé ;
+  anon sans droit), visibilité (RLS de `live_streams` : public, abonnés,
+  blocage), main levée (heure du serveur), pas d'auto-promotion ni
+  d'auto-accord, hôte (accepter, couper / rendre le micro, retirer de la
+  scène ou du salon, jamais de second hôte, ligne hôte intouchable), scène
+  limitée à 8 intervenants, cascade à la suppression du live ;
+- `024_verify_after_apply.sql` (13 lignes, lecture seule) : toutes `t` ;
+- `017`, `018`, `019`, `020`, `022` et `023_verify_after_apply.sql`
+  relancés après 024, puis 014, 016, 017, 018, 019 et 022 rejoués.
