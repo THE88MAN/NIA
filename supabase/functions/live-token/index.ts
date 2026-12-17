@@ -2,19 +2,29 @@
  * Edge Function : live-token (sprint L1, lives LiveKit).
  *
  * Délivre un jeton LiveKit court (10 min) à un utilisateur NIA connecté :
- *   - role "publisher" : créateur du live uniquement (caméra + micro) ;
+ *   - role "publisher" : créateur du live uniquement (caméra + micro ; micro
+ *     seul dans un salon vocal, live_streams.kind = 'audio', migration 024) ;
+ *   - role "speaker"   : intervenant d'un salon vocal, micro seul, seulement
+ *     si l'hôte l'a accepté (live_room_members, lu avec SON JWT) ;
  *   - role "viewer"    : spectateur, abonnement seul, si l'appelant VOIT le
  *     live sous la RLS existante (lecture faite avec SON JWT, pas en
  *     service_role).
  * Aucune écriture en base : le statut 'live' vient de livekit-webhook (L2).
  * Hôte : la room est créée ici avec ses délais de fermeture (HOST_ROOM_SETTINGS).
  *
- * Entrée  : POST JSON { live_id: uuid, role: "publisher" | "viewer" }
+ * Entrée  : POST JSON { live_id: uuid, role: "publisher" | "speaker" | "viewer" }
  *           + Authorization: Bearer <JWT Supabase de l'utilisateur>
  * Sortie  : 200 { token, url, room, role, expires_in }
+ *
+ * Action  : POST JSON { action: "sync_member", live_id, user_id } (hôte, ou le
+ *           membre lui-même) → aligne les droits LiveKit du participant
+ *           connecté sur live_room_members (micro autorisé / coupé, ou
+ *           déconnexion s'il a été retiré du salon par l'hôte).
+ *           200 { ok: true, op: "update" | "remove" | "noop" }
  * Erreurs : 400 bad_request · 401 unauthorized · 403 not_owner ·
  *           403 live_held · 404 not_found · 405 · 409 live_not_active ·
- *           409 live_not_started · 500 db_error ·
+ *           409 live_not_started · 403 not_speaker · 403 mic_muted ·
+ *           403 not_allowed · 409 not_audio_room · 500 db_error ·
  *           503 not_configured
  *
  * Secrets (Dashboard → Edge Functions → Secrets, jamais dans le dépôt) :
@@ -30,12 +40,15 @@ import {
   HOST_ROOM_SETTINGS,
   bearerToken,
   decideGrant,
+  decideMemberSync,
   isDenied,
   isLivekitConfigured,
   livekitHttpUrl,
+  parseSyncRequest,
   parseTokenRequest,
   pickPublicApiKey,
   type LiveRowLite,
+  type RoomMemberLite,
 } from './core.ts';
 
 const corsHeaders: Record<string, string> = {
@@ -93,8 +106,10 @@ Deno.serve(async (req) => {
   } catch {
     return json(400, { error: 'bad_request' });
   }
-  const parsed = parseTokenRequest(body);
-  if (isDenied(parsed)) return json(parsed.status, { error: parsed.error });
+  const syncReq = parseSyncRequest(body);
+  if (syncReq && isDenied(syncReq)) return json(syncReq.status, { error: syncReq.error });
+  const parsed = syncReq ? null : parseTokenRequest(body);
+  if (parsed && isDenied(parsed)) return json(parsed.status, { error: parsed.error });
 
   // Client « en tant qu'utilisateur » : toutes les lectures passent par la RLS.
   const sb = createClient(supabaseUrl, anonKey, {
@@ -109,24 +124,92 @@ Deno.serve(async (req) => {
     return json(401, { error: 'unauthorized' });
   }
 
+  const liveId = syncReq ? syncReq.liveId : parsed!.liveId;
+  // '*' : lit aussi `kind` (024) sans casser si la colonne n'existe pas encore.
   const { data: row, error: rowErr } = await sb
     .from('live_streams')
-    .select('id, user_id, status, visibility, moderation_state')
-    .eq('id', parsed.liveId)
+    .select('*')
+    .eq('id', liveId)
     .maybeSingle();
   if (rowErr) {
     log('failed', { code: 'db_error', pg: String(rowErr.code ?? 'unknown').slice(0, 12) });
     return json(500, { error: 'db_error' });
   }
+  const live = (row as LiveRowLite | null) ?? null;
+
+  // Ligne live_room_members (024), lue avec le JWT de l'appelant.
+  async function readMember(userId: string): Promise<RoomMemberLite | null | 'error'> {
+    const { data, error } = await sb
+      .from('live_room_members')
+      .select('live_id, user_id, role, approved_at, muted_at')
+      .eq('live_id', liveId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) {
+      log('failed', { code: 'db_error', pg: String(error.code ?? 'unknown').slice(0, 12) });
+      return 'error';
+    }
+    return (data as RoomMemberLite | null) ?? null;
+  }
+
+  if (syncReq) {
+    // Contrôles sans base d'abord (appelant, hôte, type de live).
+    const pre = decideMemberSync({ userId: uid, request: syncReq, live, member: null });
+    if (isDenied(pre)) {
+      log('denied', { code: pre.error, action: 'sync_member' });
+      return json(pre.status, { error: pre.error });
+    }
+    const member = await readMember(syncReq.targetUserId);
+    if (member === 'error') return json(500, { error: 'db_error' });
+    const sync = decideMemberSync({ userId: uid, request: syncReq, live, member });
+    if (isDenied(sync)) {
+      log('denied', { code: sync.error, action: 'sync_member' });
+      return json(sync.status, { error: sync.error });
+    }
+    if (sync.op !== 'noop') {
+      try {
+        const rooms = new RoomServiceClient(livekitHttpUrl(lkUrl), lkKey, lkSecret);
+        if (sync.op === 'remove') {
+          await rooms.removeParticipant(sync.room, sync.identity);
+        } else {
+          await rooms.updateParticipant(sync.room, sync.identity, {
+            permission: {
+              canSubscribe: sync.permission.canSubscribe,
+              canPublish: sync.permission.canPublish,
+              canPublishData: sync.permission.canPublishData,
+              canPublishSources: sync.permission.canPublishSources.map(() => TrackSource.MICROPHONE),
+              canUpdateMetadata: sync.permission.canUpdateMetadata,
+            },
+          });
+        }
+      } catch {
+        // Participant déjà parti (ou room fermée) : la base fait foi, son
+        // prochain jeton respectera l'état enregistré.
+        log('warn', { code: 'sync_livekit_failed', op: sync.op });
+        return json(200, { ok: true, op: 'noop' });
+      }
+    }
+    log('synced', { op: sync.op });
+    return json(200, { ok: true, op: sync.op });
+  }
+
+  const tokenReq = parsed!;
+  let member: RoomMemberLite | null = null;
+  if (tokenReq.role === 'speaker') {
+    const m = await readMember(uid);
+    if (m === 'error') return json(500, { error: 'db_error' });
+    member = m;
+  }
 
   const decision = decideGrant({
     userId: uid,
-    role: parsed.role,
-    liveId: parsed.liveId,
-    live: (row as LiveRowLite | null) ?? null,
+    role: tokenReq.role,
+    liveId: tokenReq.liveId,
+    live,
+    member,
   });
   if (!decision.ok) {
-    log('denied', { code: decision.error, role: parsed.role });
+    log('denied', { code: decision.error, role: tokenReq.role });
     return json(decision.status, { error: decision.error });
   }
 
