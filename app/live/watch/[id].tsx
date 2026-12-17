@@ -2,11 +2,13 @@
  * `/live/watch/[id]` — regarder un live en plein écran (L1).
  * La lecture elle-même est dans components/live/LiveViewerStage(.native).tsx.
  * L2 : entrée « Signaler » (ReportSheet S2, cible « live »), sauf pour l'hôte.
+ * Salon vocal (024, kind = 'audio') : LiveAudioRoom, même signalement.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { LiveAudioRoom } from '@/components/live/LiveAudioRoom';
 import { LiveViewerStage } from '@/components/live/LiveViewerStage';
 import { LiveCenterMessage } from '@/components/live/LiveStageParts';
 import { ReportSheet } from '@/components/ReportSheet';
@@ -81,7 +83,16 @@ export default function LiveWatchScreen() {
           onSecondary={close}
         />
       ) : null}
-      {state === 'ready' && live ? (
+      {state === 'ready' && live && user?.id && live.kind === 'audio' ? (
+        <LiveAudioRoom
+          live={live}
+          userId={user.id}
+          isHost={live.userId === user.id}
+          onClose={close}
+          onReport={canReport ? () => setReportOpen(true) : undefined}
+        />
+      ) : null}
+      {state === 'ready' && live && live.kind !== 'audio' ? (
         <LiveViewerStage
           live={live}
           onClose={close}

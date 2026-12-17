@@ -23,3 +23,16 @@ export type LiveViewerStageProps = {
   /** Ouvre la feuille de signalement du live (S2). */
   onReport?: () => void;
 };
+
+export type LiveAudioRoomProps = {
+  /** Salon vocal (live_streams.kind = 'audio', migration 024). */
+  live: LiveStreamItem;
+  userId: string;
+  /** Créateur du live : hôte (micro, décisions, fin du salon). */
+  isHost: boolean;
+  onClose: () => void;
+  /** Après « Terminer le salon » réussi (hôte). */
+  onEnded?: (liveId: string) => void;
+  /** Ouvre la feuille de signalement du live (S2), sauf pour l'hôte. */
+  onReport?: () => void;
+};

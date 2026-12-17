@@ -336,7 +336,7 @@ export default function LiveDetailScreen() {
               <NiaWordmark size={40} />
               <Ionicons name="radio-outline" size={40} color={colors.or} />
               <Text style={styles.placeholderTitle}>
-                {isOwner ? t('live.rtc.goLive') : t('live.rtc.watch')}
+                {isOwner ? t('live.rtc.goLive') : stream.kind === 'audio' ? t('audioRoom.listen') : t('live.rtc.watch')}
               </Text>
               <Text style={styles.placeholderBody}>
                 {isOwner ? t('live.rtc.detailHintOwner') : t('live.rtc.detailHintViewer')}
@@ -381,6 +381,11 @@ export default function LiveDetailScreen() {
             <View style={styles.catBadge}>
               <Text style={styles.catBadgeText}>{categoryLabel}</Text>
             </View>
+            {stream.kind === 'audio' ? (
+              <View style={styles.catBadge}>
+                <Text style={styles.catBadgeText}>{t('audioRoom.title')}</Text>
+              </View>
+            ) : null}
 
             {stream.scheduledAt ? (
               <View style={styles.rowMeta}>
@@ -408,7 +413,7 @@ export default function LiveDetailScreen() {
             (stream.status === 'live' || stream.status === 'scheduled') ? (
               <View style={styles.actions}>
                 <Button
-                  title={t('live.rtc.watch')}
+                  title={stream.kind === 'audio' ? t('audioRoom.listen') : t('live.rtc.watch')}
                   variant="gold"
                   onPress={() => router.push(`/live/watch/${stream.id}` as Href)}
                 />

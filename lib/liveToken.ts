@@ -6,7 +6,8 @@
  */
 import { getSupabase } from '@/lib/supabase';
 
-export type LiveTokenRole = 'publisher' | 'viewer';
+/** 'speaker' : intervenant d'un salon vocal accepté par l'hôte (micro seul). */
+export type LiveTokenRole = 'publisher' | 'speaker' | 'viewer';
 
 export type LiveTokenErrorCode =
   | 'auth'
@@ -15,6 +16,8 @@ export type LiveTokenErrorCode =
   | 'not_active'
   | 'not_started'
   | 'held'
+  | 'not_speaker'
+  | 'mic_muted'
   | 'not_configured'
   | 'network'
   | 'server'
@@ -45,7 +48,12 @@ export function mapLiveTokenFailure(
 ): LiveTokenErrorCode {
   if (status === undefined || status === 0) return 'network';
   if (status === 401) return 'auth';
-  if (status === 403) return errorCode === 'live_held' ? 'held' : 'forbidden';
+  if (status === 403) {
+    if (errorCode === 'live_held') return 'held';
+    if (errorCode === 'not_speaker') return 'not_speaker';
+    if (errorCode === 'mic_muted') return 'mic_muted';
+    return 'forbidden';
+  }
   if (status === 404) {
     // 404 sans code = fonction pas (encore) déployée.
     return errorCode === 'not_found' ? 'not_found' : 'not_configured';
@@ -62,7 +70,7 @@ export function parseLiveTokenResponse(data: unknown): LiveTokenResult {
   const token = typeof d.token === 'string' ? d.token : '';
   const url = typeof d.url === 'string' ? d.url.trim() : '';
   const room = typeof d.room === 'string' ? d.room : '';
-  const role = d.role === 'publisher' || d.role === 'viewer' ? d.role : null;
+  const role = d.role === 'publisher' || d.role === 'speaker' || d.role === 'viewer' ? d.role : null;
   if (token.split('.').length !== 3 || !/^wss?:\/\/\S+$/i.test(url) || !room || !role) {
     throw new LiveTokenError('bad_response');
   }
@@ -129,6 +137,10 @@ export function liveTokenErrorKey(code: LiveTokenErrorCode): string {
       return 'live.rtc.errNotStarted';
     case 'held':
       return 'textFilter.heldLive';
+    case 'not_speaker':
+      return 'audioRoom.notSpeaker';
+    case 'mic_muted':
+      return 'audioRoom.mutedByHost';
     case 'not_configured':
       return 'live.rtc.errNotConfigured';
     case 'network':
