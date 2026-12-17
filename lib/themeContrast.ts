@@ -107,6 +107,7 @@ function feedOverlayRows(theme: string, c: ThemeColors): ContrastRow[] {
 
 const LABELS: Record<ThemeId, string> = {
   gallery: 'Galerie vivante',
+  or: 'Or',
   original: 'NIA Original',
   sable: 'Sable',
   terre: 'Terre',

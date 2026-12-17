@@ -7,6 +7,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { Fonts, Radii } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/themes';
 import { useColors } from '@/context/ThemeContext';
 
 type Variant = 'filled' | 'outline' | 'gold' | 'ghost';
@@ -18,6 +19,8 @@ type Props = {
   disabled?: boolean;
   loading?: boolean;
   style?: ViewStyle;
+  /** Palette imposée (ex. palette média sur un fond vidéo sombre). Par défaut : thème d'Apparence. */
+  palette?: ThemeColors;
 };
 
 /**
@@ -35,8 +38,10 @@ export function Button({
   disabled,
   loading,
   style,
+  palette,
 }: Props) {
-  const colors = useColors();
+  const themeColors = useColors();
+  const colors = palette ?? themeColors;
   const isFilled = variant === 'filled';
   const isGold = variant === 'gold';
   const isOutline = variant === 'outline';

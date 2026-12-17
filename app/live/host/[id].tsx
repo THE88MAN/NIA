@@ -12,6 +12,7 @@ import { LiveCenterMessage } from '@/components/live/LiveStageParts';
 import { useAuth } from '@/context/AuthContext';
 import { useI18n } from '@/context/I18nContext';
 import { useColors } from '@/context/ThemeContext';
+import { mediaPalette } from '@/constants/themes';
 import { fetchLiveStreamById, type LiveStreamItem } from '@/lib/live';
 
 export default function LiveHostScreen() {
@@ -74,7 +75,7 @@ export default function LiveHostScreen() {
   );
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.noir }]}>
+    <View style={[styles.root, { backgroundColor: mediaPalette(colors).noir }]}>
       <StatusBar style="light" />
       {state === 'loading' ? <LiveCenterMessage busy /> : null}
       {state === 'error' ? (

@@ -10,6 +10,7 @@ import { Button } from '@/components/Button';
 import { useI18n } from '@/context/I18nContext';
 import { useColors } from '@/context/ThemeContext';
 import { Fonts, Radii, Spacing } from '@/constants/theme';
+import { mediaPalette } from '@/constants/themes';
 
 export function LiveCenterMessage({
   icon = 'radio-outline',
@@ -30,7 +31,8 @@ export function LiveCenterMessage({
   secondaryLabel?: string;
   onSecondary?: () => void;
 }) {
-  const colors = useColors();
+  // Posé sur le fond sombre du direct : palette média, lisible dans tous les thèmes.
+  const colors = mediaPalette(useColors());
   return (
     <View style={styles.center} accessibilityLiveRegion="polite">
       {busy ? (
@@ -41,10 +43,10 @@ export function LiveCenterMessage({
       {title ? <Text style={[styles.title, { color: colors.onMedia }]}>{title}</Text> : null}
       {body ? <Text style={[styles.body, { color: colors.onMedia }]}>{body}</Text> : null}
       {primaryLabel && onPrimary ? (
-        <Button title={primaryLabel} variant="gold" onPress={onPrimary} style={styles.btn} />
+        <Button title={primaryLabel} variant="gold" palette={colors} onPress={onPrimary} style={styles.btn} />
       ) : null}
       {secondaryLabel && onSecondary ? (
-        <Button title={secondaryLabel} variant="outline" onPress={onSecondary} style={styles.btn} />
+        <Button title={secondaryLabel} variant="outline" palette={colors} onPress={onSecondary} style={styles.btn} />
       ) : null}
     </View>
   );

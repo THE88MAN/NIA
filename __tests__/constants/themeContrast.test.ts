@@ -34,10 +34,32 @@ describe('thèmes — contraste AA', () => {
     console.log(contrastTableMarkdown(rows));
   }
 
-  it('couvre les 8 thèmes (Auto clair et sombre)', () => {
+  it('couvre les 9 thèmes (Auto clair et sombre)', () => {
     const themes = new Set(rows.map((r) => r.theme));
-    expect(themes.size).toBe(9);
+    expect(themes.size).toBe(10);
+    expect(themes.has('Or')).toBe(true);
     expect(rows.length).toBeGreaterThan(150);
+  });
+
+  it('Or : l’or reste lisible en petit texte sur l’ivoire (AA 4,5:1)', () => {
+    const c = THEME_PALETTES.or;
+    for (const bg of [c.noir, c.noirElevated, c.noirSoft]) {
+      expect(contrastRatio(c.or, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(c.textMuted, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrastRatio(c.onAccent, c.or)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('bouton « Suivre » unique : libellés AA dans tous les thèmes, sur le fond sombre', () => {
+    const scrim = 'rgba(11, 11, 11, 0.7)';
+    for (const c of Object.values(THEME_PALETTES)) {
+      const m = mediaPalette(c);
+      // « Suivre » : libellé onAccent sur l'or de la palette média.
+      expect(contrastRatio(m.onAccent, m.or)).toBeGreaterThanOrEqual(4.5);
+      // « Abonné » : texte sur le voile sombre posé sur une vidéo très claire.
+      const onWhite = contrastRatio(m.textPrimary, '#FFFFFF', [scrim]);
+      expect(onWhite).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('aucune paire sous son seuil', () => {

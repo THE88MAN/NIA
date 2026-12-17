@@ -59,6 +59,7 @@ import { useAge } from '@/context/AgeContext';
 import { useI18n } from '@/context/I18nContext';
 import { useColors } from '@/context/ThemeContext';
 import { Fonts, Radii, Spacing } from '@/constants/theme';
+import { mediaPalette } from '@/constants/themes';
 import { LIVE_CATEGORIES, type LiveCategoryId } from '@/constants/liveCategories';
 import {
   cancelStream,
@@ -475,7 +476,7 @@ export function LiveHostStage({ live, userId, hostHandle, onClose, onEnded, onSc
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        root: { flex: 1, backgroundColor: colors.noir },
+        root: { flex: 1, backgroundColor: mediaPalette(colors).noir },
         topBar: {
           position: 'absolute',
           left: 0,
@@ -678,7 +679,7 @@ export function LiveHostStage({ live, userId, hostHandle, onClose, onEnded, onSc
       {phase === 'preparing' ? <LiveCenterMessage busy body={t('live.rtc.preparing')} /> : null}
 
       {phase === 'error' ? (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.noir }]}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: mediaPalette(colors).noir }]}>
           <LiveErrorState messageKey={errorKey} onRetry={() => void prepare()} onClose={onClose} />
         </View>
       ) : null}

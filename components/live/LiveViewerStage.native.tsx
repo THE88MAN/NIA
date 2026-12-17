@@ -31,6 +31,7 @@ import type { LiveViewerStageProps } from '@/components/live/types';
 import { useI18n } from '@/context/I18nContext';
 import { useColors } from '@/context/ThemeContext';
 import { Fonts, Radii, Spacing } from '@/constants/theme';
+import { mediaPalette } from '@/constants/themes';
 import { fetchLiveStreamById } from '@/lib/live';
 import { hostGoneTooLong } from '@/lib/liveGo';
 import { LiveTokenError, fetchLiveToken, liveTokenErrorKey } from '@/lib/liveToken';
@@ -262,7 +263,7 @@ export function LiveViewerStage({ live, onClose, onReport }: LiveViewerStageProp
     () =>
       StyleSheet.create({
         root: { flex: 1, backgroundColor: '#000' },
-        cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.noir },
+        cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: mediaPalette(colors).noir },
         topBar: {
           position: 'absolute',
           left: 0,

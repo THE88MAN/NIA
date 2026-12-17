@@ -11,7 +11,7 @@ import { GalleryArtwork } from '@/components/GalleryArtwork';
 import { NiaWordmark } from '@/components/NiaWordmark';
 
 const THEME_LABEL_KEYS: Record<ThemeId, string> = {
-  gallery: 'appearance.gallery', original: 'appearance.original', sable: 'appearance.sable',
+  gallery: 'appearance.gallery', or: 'appearance.or', original: 'appearance.original', sable: 'appearance.sable',
   terre: 'appearance.terre', bronze: 'appearance.bronze', nuit: 'appearance.nuit',
   clair: 'appearance.clair', auto: 'appearance.auto',
 };
